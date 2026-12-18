@@ -16,20 +16,22 @@ Some themes ship `hyprland.lua` or `foot.ini`. Installed this way (as plain fold
 
 | Theme | Backgrounds |
 | --- | --- |
-| ped-art-deco | 2 |
+| ped-art-deco | 3 |
 | ped-atompunk | 2 |
 | ped-bauhaus | 4 |
 | ped-boresol | 3 |
 | ped-brutal | 4 |
-| ped-glass | 2 |
+| ped-glass | 4 |
 | ped-her | 3 |
 | ped-nordlys | 4 |
 | ped-nosedive | 4 |
-| ped-skeuo | 1 |
+| ped-skeuo | 2 |
 | ped-snofonn | 4 |
-| umber-arc | 0 |
+| ped-umber | 2 |
 
 A few Wallhaven wallpapers are not included; see [WALLPAPERS.md](WALLPAPERS.md) for links.
+
+The theme `umber-arc` is now `ped-umber`; if you installed it before, you can delete `~/.config/omarchy/themes/umber-arc` by hand.
 
 ## Remove a theme
 

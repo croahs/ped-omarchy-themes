@@ -1,0 +1,548 @@
+# Ped Umber: three wallpapers of arches and vaults in plaster, fired clay and umber stone, built from geometry and
+# procedural materials (no image model, no textures, no HDRI, no downloaded models).
+#
+#   blender -b -P umber.py -- <hvelv|bue|glod> <out.png> [width height samples supersample]
+#
+# hvelv: light. A plastered barrel-vaulted cloister; a low warm sun rakes in through the arcade on the right and
+#        lays arch-shaped patches on the plain wall and bars of light across the clay floor.
+# bue:   light. One large tapering arc of dark umber clay stands on the pale floor of a pale studio; a low sun from
+#        the left throws its shadow long across the floor as a second, stretched arch.
+# glod:  dark. Arched walls recede one behind the other into near darkness; far back on a wet stone floor a heap of
+#        coals glows ember-orange, lighting only the inner faces of the arches, in a thin haze.
+# Light is a sun lamp (a small angle, so shadows soften with distance) and a world gradient for the sky, or in glod
+# one point lamp over the coals. The view transform is AgX, so sun patches roll off instead of clipping. One unit
+# is one metre. The top of each picture stays quiet for the bar. supersample N renders at N times the size and
+# averages each N x N block down.
+
+import math
+import os
+import sys
+
+import bmesh
+import bpy
+from mathutils import Vector
+
+args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+MODE = args[0] if args else "hvelv"
+OUT = args[1] if len(args) > 1 else f"/tmp/{MODE}.png"
+W = int(args[2]) if len(args) > 2 else 1920
+H = int(args[3]) if len(args) > 3 else 1200
+SAMPLES = int(args[4]) if len(args) > 4 else 256
+SS = int(args[5]) if len(args) > 5 else 1
+
+# --- scene --------------------------------------------------------------------------------------------------
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+scene.render.engine = "CYCLES"
+scene.cycles.samples = SAMPLES
+scene.cycles.use_denoising = True
+scene.cycles.max_bounces = 12
+scene.cycles.diffuse_bounces = 6
+scene.cycles.glossy_bounces = 4
+scene.cycles.caustics_reflective = False
+scene.cycles.caustics_refractive = False
+scene.cycles.blur_glossy = 1.0
+scene.render.resolution_x, scene.render.resolution_y = W * SS, H * SS
+scene.render.resolution_percentage = 100
+scene.render.image_settings.file_format = "PNG"
+scene.render.filepath = OUT
+scene.view_settings.view_transform = "AgX"
+
+prefs = bpy.context.preferences.addons["cycles"].preferences
+for backend in () if os.environ.get("RENDER_DEVICE") == "CPU" else ("OPTIX", "CUDA", "HIP", "ONEAPI"):
+    try:
+        prefs.compute_device_type = backend
+        prefs.get_devices()
+        if any(d.type == backend for d in prefs.devices):
+            for d in prefs.devices:
+                d.use = d.type == backend
+            scene.cycles.device = "GPU"
+            break
+    except TypeError:
+        continue
+
+
+def srgb(hexstr):
+    h = hexstr.lstrip("#")
+    c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    return tuple(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c) + (1.0,)
+
+
+def sky(low, high, z0=-0.1, z1=0.6, strength=1.0):
+    """A world that is a soft vertical gradient by view direction: `low` at the horizon, `high` overhead."""
+    w = bpy.data.worlds.new("sky")
+    scene.world = w
+    w.use_nodes = True
+    nt = w.node_tree
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    mr = nt.nodes.new("ShaderNodeMapRange")
+    mr.inputs["From Min"].default_value = z0
+    mr.inputs["From Max"].default_value = z1
+    mr.interpolation_type = "SMOOTHSTEP"
+    mix = nt.nodes.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    mix.inputs["A"].default_value = srgb(low)
+    mix.inputs["B"].default_value = srgb(high)
+    nt.links.new(tc.outputs["Generated"], sep.inputs["Vector"])
+    nt.links.new(sep.outputs["Z"], mr.inputs["Value"])
+    nt.links.new(mr.outputs["Result"], mix.inputs["Factor"])
+    bg = nt.nodes["Background"]
+    bg.inputs["Strength"].default_value = strength
+    nt.links.new(mix.outputs["Result"], bg.inputs["Color"])
+
+
+def bloom(strength=0.5, threshold=1.0, size=0.6):
+    """Compositor bloom: what is brighter than white spills a soft glow around it, as in a camera lens."""
+    ng = bpy.data.node_groups.new("comp", "CompositorNodeTree")
+    ng.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+    rl = ng.nodes.new("CompositorNodeRLayers")
+    gl = ng.nodes.new("CompositorNodeGlare")
+    gl.inputs["Type"].default_value = "Bloom"
+    gl.inputs["Quality"].default_value = "High"
+    gl.inputs["Threshold"].default_value = threshold
+    gl.inputs["Strength"].default_value = strength
+    gl.inputs["Size"].default_value = size
+    out = ng.nodes.new("NodeGroupOutput")
+    ng.links.new(rl.outputs["Image"], gl.inputs["Image"])
+    ng.links.new(gl.outputs["Image"], out.inputs[0])
+    scene.compositing_node_group = ng
+
+
+# --- materials ----------------------------------------------------------------------------------------------
+def surface(name, color, rough=0.8, mottle=None, scale=1.5, bump=0.15, grain=40.0, spec=0.3, lumps=None,
+            speck=None):
+    """A matte mineral surface: plaster, clay or stone. `mottle` is a second colour that a soft noise blends in,
+    so a wall is never one flat value; a fine noise roughens the surface through a bump (trowel marks, grain).
+    `lumps` (scale, strength) adds a broad, hand-made unevenness under the grain; `speck` (colour, scale) strews
+    small grains of another colour, as grog in fired clay."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    p = nt.nodes["Principled BSDF"]
+    p.inputs["Roughness"].default_value = rough
+    p.inputs["Specular IOR Level"].default_value = spec
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    if mottle:
+        nz = nt.nodes.new("ShaderNodeTexNoise")
+        nz.inputs["Scale"].default_value = scale
+        nz.inputs["Detail"].default_value = 6.0
+        nz.inputs["Roughness"].default_value = 0.6
+        mr = nt.nodes.new("ShaderNodeMapRange")
+        mr.inputs["From Min"].default_value = 0.35
+        mr.inputs["From Max"].default_value = 0.7
+        mix = nt.nodes.new("ShaderNodeMix")
+        mix.data_type = "RGBA"
+        mix.inputs["A"].default_value = srgb(color)
+        mix.inputs["B"].default_value = srgb(mottle)
+        nt.links.new(tc.outputs["Object"], nz.inputs["Vector"])
+        nt.links.new(nz.outputs["Fac"], mr.inputs["Value"])
+        nt.links.new(mr.outputs["Result"], mix.inputs["Factor"])
+        nt.links.new(mix.outputs["Result"], p.inputs["Base Color"])
+    else:
+        p.inputs["Base Color"].default_value = srgb(color)
+    if speck:
+        vo = nt.nodes.new("ShaderNodeTexVoronoi")
+        vo.feature = "DISTANCE_TO_EDGE"
+        vo.inputs["Scale"].default_value = speck[1]
+        dots = nt.nodes.new("ShaderNodeMapRange")              # far from every cell edge: a speck in the middle
+        dots.inputs["From Min"].default_value = 0.36
+        dots.inputs["From Max"].default_value = 0.42
+        sp = nt.nodes.new("ShaderNodeMix")
+        sp.data_type = "RGBA"
+        sp.inputs["B"].default_value = srgb(speck[0])
+        nt.links.new(tc.outputs["Object"], vo.inputs["Vector"])
+        nt.links.new(vo.outputs["Distance"], dots.inputs["Value"])
+        nt.links.new(dots.outputs["Result"], sp.inputs["Factor"])
+        if mottle:
+            nt.links.new(mix.outputs["Result"], sp.inputs["A"])
+        else:
+            sp.inputs["A"].default_value = srgb(color)
+        nt.links.new(sp.outputs["Result"], p.inputs["Base Color"])
+    normal = None
+    if lumps:
+        big = nt.nodes.new("ShaderNodeTexNoise")
+        big.inputs["Scale"].default_value = lumps[0]
+        big.inputs["Detail"].default_value = 2.0
+        bb = nt.nodes.new("ShaderNodeBump")
+        bb.inputs["Strength"].default_value = lumps[1]
+        bb.inputs["Distance"].default_value = 0.05
+        nt.links.new(tc.outputs["Object"], big.inputs["Vector"])
+        nt.links.new(big.outputs["Fac"], bb.inputs["Height"])
+        nt.links.new(bb.outputs["Normal"], p.inputs["Normal"])
+        normal = bb.outputs["Normal"]
+    if bump:
+        fine = nt.nodes.new("ShaderNodeTexNoise")
+        fine.inputs["Scale"].default_value = grain
+        fine.inputs["Detail"].default_value = 8.0
+        fine.inputs["Roughness"].default_value = 0.65
+        bp = nt.nodes.new("ShaderNodeBump")
+        bp.inputs["Strength"].default_value = bump
+        bp.inputs["Distance"].default_value = 0.02
+        nt.links.new(tc.outputs["Object"], fine.inputs["Vector"])
+        nt.links.new(fine.outputs["Fac"], bp.inputs["Height"])
+        if normal is not None:
+            nt.links.new(normal, bp.inputs["Normal"])
+        nt.links.new(bp.outputs["Normal"], p.inputs["Normal"])
+    return m
+
+
+def embers(name):
+    """Glowing coals: an orange-hot emission broken by a dark crust where a noise is low."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    p = nt.nodes["Principled BSDF"]
+    p.inputs["Base Color"].default_value = (0, 0, 0, 1)        # the coals sit in the lamp's own light: black,
+    p.inputs["Specular IOR Level"].default_value = 0.0         # so only their glow shows
+    p.inputs["Roughness"].default_value = 0.9
+    nz = nt.nodes.new("ShaderNodeTexNoise")
+    nz.inputs["Scale"].default_value = 9.0
+    nz.inputs["Detail"].default_value = 6.0
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    ramp.color_ramp.elements[0].position = 0.42
+    ramp.color_ramp.elements[0].color = (0, 0, 0, 1)
+    ramp.color_ramp.elements[1].position = 0.62
+    ramp.color_ramp.elements[1].color = srgb("#ff6a1f")
+    nt.links.new(nz.outputs["Fac"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], p.inputs["Emission Color"])
+    p.inputs["Emission Strength"].default_value = 6.0
+    return m
+
+
+def haze(centre, size, density, color):
+    """A box of thin air that scatters light, so a glow shows in the room and not only on the walls."""
+    bpy.ops.mesh.primitive_cube_add(size=1, location=centre)
+    ob = bpy.context.active_object
+    ob.name = "haze"
+    ob.scale = size
+    m = bpy.data.materials.new("haze")
+    m.use_nodes = True
+    nt = m.node_tree
+    nt.nodes.remove(nt.nodes["Principled BSDF"])
+    v = nt.nodes.new("ShaderNodeVolumePrincipled")
+    v.inputs["Density"].default_value = density
+    v.inputs["Color"].default_value = srgb(color)
+    nt.links.new(v.outputs["Volume"], nt.nodes["Material Output"].inputs["Volume"])
+    ob.data.materials.append(m)
+    return ob
+
+
+# --- geometry helpers ---------------------------------------------------------------------------------------
+def from_bmesh(name, bm, mat):
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    ob = bpy.data.objects.new(name, me)
+    scene.collection.objects.link(ob)
+    me.materials.append(mat)
+    return ob
+
+
+def finish(ob, smooth_angle=35):
+    """Apply the modifiers, then smooth by angle: flat faces stay flat, bevels and curves run smooth."""
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = ob
+    ob.select_set(True)
+    for mod in list(ob.modifiers):
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+    bpy.ops.object.shade_smooth_by_angle(angle=math.radians(smooth_angle))
+    return ob
+
+
+def bevel(ob, width, segments=3, angle=40):
+    mod = ob.modifiers.new("bevel", "BEVEL")
+    mod.width = width
+    mod.segments = segments
+    mod.limit_method = "ANGLE"
+    mod.angle_limit = math.radians(angle)
+    mod.harden_normals = False
+    return mod
+
+
+def box(name, size, loc, mat, edge=0.0):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
+    ob = bpy.context.active_object
+    ob.name = name
+    ob.scale = size
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    ob.data.materials.append(mat)
+    if edge:
+        bevel(ob, edge, segments=3)
+    return finish(ob)
+
+
+def arched_wall(name, wide, high, opening, spring, thick, mat, edge=0.04, n=48):
+    """A wall in the XZ plane (x across, z up, `thick` along y, centred on y = 0) with one round-headed opening
+    in it: `opening` wide, its arch springing at height `spring`. Built as one quad ring from the opening's
+    outline out to the wall's rectangle, solidified and bevelled, so the reveal of the arch is real geometry."""
+    a = opening / 2
+    top = spring + a
+    assert top < high and a < wide / 2
+    # opening outline, anticlockwise from the bottom right, paired with a point on the outer rectangle
+    inner, outer = [], []
+    for k in range(9):                                       # right jamb, bottom up: outer is the right edge
+        z = spring * k / 8
+        inner.append((a, z))
+        outer.append((wide / 2, z))
+    corners = [math.atan2(high - spring, wide / 2), math.pi - math.atan2(high - spring, wide / 2)]
+    angles = sorted(set([math.pi * k / n for k in range(1, n)] + corners))
+    for t in angles:                                         # the arch: outer point is the ray hit on the rectangle
+        c, s = math.cos(t), math.sin(t)
+        inner.append((a * c, spring + a * s))
+        hx = (wide / 2) / abs(c) if abs(c) > 1e-9 else 1e9
+        hz = (high - spring) / s
+        r = min(hx, hz)
+        outer.append((r * c, spring + r * s))
+    for k in range(9):                                       # left jamb, top down
+        z = spring * (1 - k / 8)
+        inner.append((-a, z))
+        outer.append((-wide / 2, z))
+    bm = bmesh.new()
+    vi = [bm.verts.new((x, 0, z)) for x, z in inner]
+    vo = [bm.verts.new((x, 0, z)) for x, z in outer]
+    for i in range(len(inner) - 1):
+        bm.faces.new((vi[i], vo[i], vo[i + 1], vi[i + 1]))
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = from_bmesh(name, bm, mat)
+    sol = ob.modifiers.new("solid", "SOLIDIFY")
+    sol.thickness = thick
+    sol.offset = 0
+    if edge:
+        bevel(ob, edge, segments=3, angle=30)
+    return finish(ob, smooth_angle=30)
+
+
+def vault(name, radius, length, thick, mat, y0=0.0, z0=0.0, n=64):
+    """A barrel vault: half a cylinder shell along y, springing at z0, inner radius `radius`."""
+    bm = bmesh.new()
+    rows = []
+    for k in range(n + 1):
+        t = math.pi * k / n
+        rows.append((bm.verts.new((radius * math.cos(t), y0, z0 + radius * math.sin(t))),
+                     bm.verts.new((radius * math.cos(t), y0 + length, z0 + radius * math.sin(t)))))
+    for k in range(n):
+        bm.faces.new((rows[k][0], rows[k][1], rows[k + 1][1], rows[k + 1][0]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = from_bmesh(name, bm, mat)
+    for f in ob.data.polygons:
+        f.use_smooth = True
+    sol = ob.modifiers.new("solid", "SOLIDIFY")
+    sol.thickness = thick
+    sol.offset = 1
+    return finish(ob, smooth_angle=20)
+
+
+def rib(name, radius, depth, width, mat, y, z0, n=64):
+    """A transverse arch under a barrel vault: a half ring `depth` deep, `width` along y, its outer face on the
+    vault at `radius`."""
+    bm = bmesh.new()
+    ring = []
+    for k in range(n + 1):
+        t = math.pi * k / n
+        c, s = math.cos(t), math.sin(t)
+        ring.append([bm.verts.new((r * c, y + dy, z0 + r * s)) for r, dy in
+                     ((radius, -width / 2), (radius - depth, -width / 2), (radius - depth, width / 2),
+                      (radius, width / 2))])
+    for k in range(n):
+        for j in range(4):
+            bm.faces.new((ring[k][j], ring[k][(j + 1) % 4], ring[k + 1][(j + 1) % 4], ring[k + 1][j]))
+    bm.faces.new(ring[0])
+    bm.faces.new(ring[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = from_bmesh(name, bm, mat)
+    bevel(ob, 0.03, segments=3, angle=40)
+    return finish(ob, smooth_angle=40)
+
+
+def plane(name, size, loc, mat, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_plane_add(size=1, location=loc, rotation=[math.radians(a) for a in rot])
+    ob = bpy.context.active_object
+    ob.name = name
+    ob.scale = (size[0], size[1], 1)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    ob.data.materials.append(mat)
+    return ob
+
+
+def cyc(name, mat, y_wall=8.0, radius=6.0, width=80.0, depth=40.0, height=40.0):
+    """A photo studio's sweep: floor (z=0) that curves up into a back wall at y_wall, no corner to see."""
+    prof = [(-depth, 0.0), (y_wall - radius, 0.0)]
+    for k in range(1, 24):
+        a = math.radians(-90 + 90 * k / 24)
+        prof.append((y_wall - radius + radius * math.cos(a), radius + radius * math.sin(a)))
+    prof.append((y_wall, radius))
+    prof.append((y_wall, height))
+    bm = bmesh.new()
+    left = [bm.verts.new((-width / 2, y, z)) for y, z in prof]
+    right = [bm.verts.new((width / 2, y, z)) for y, z in prof]
+    for i in range(len(prof) - 1):
+        bm.faces.new((left[i], right[i], right[i + 1], left[i + 1]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = from_bmesh(name, bm, mat)
+    for f in ob.data.polygons:
+        f.use_smooth = True
+    return ob
+
+
+def sweep(name, path, section, mat, n=240, m=48):
+    """A tube along path(t) -> Vector in the XZ plane; section(t, u) -> (across, out) gives the cross-section
+    point at angle u, in the path's own frame (across: along y, out: the path's normal in XZ)."""
+    bm = bmesh.new()
+    rows = []
+    for i in range(n + 1):
+        t = i / n
+        p = path(t)
+        d = (path(min(1, t + 1e-3)) - path(max(0, t - 1e-3))).normalized()
+        nrm = Vector((-d.z, 0, d.x))
+        rows.append([bm.verts.new(p + Vector((0, a, 0)) + nrm * o)
+                     for a, o in (section(t, 2 * math.pi * j / m) for j in range(m))])
+    for i in range(n):
+        for j in range(m):
+            bm.faces.new((rows[i][j], rows[i][(j + 1) % m], rows[i + 1][(j + 1) % m], rows[i + 1][j]))
+    bm.faces.new(rows[0])
+    bm.faces.new(list(reversed(rows[-1])))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = from_bmesh(name, bm, mat)
+    for f in ob.data.polygons:
+        f.use_smooth = True
+    return ob
+
+
+def sun(direction, strength, color, angle=1.5):
+    """A sun shining along `direction` (towards where the light goes)."""
+    li = bpy.data.lights.new("sun", "SUN")
+    li.energy = strength
+    li.color = srgb(color)[:3]
+    li.angle = math.radians(angle)
+    ob = bpy.data.objects.new("sun", li)
+    ob.rotation_euler = Vector(direction).to_track_quat("-Z", "Y").to_euler()
+    scene.collection.objects.link(ob)
+    return ob
+
+
+def point(loc, energy, color, radius=0.1):
+    li = bpy.data.lights.new("point", "POINT")
+    li.energy = energy
+    li.color = srgb(color)[:3]
+    li.shadow_soft_size = radius
+    ob = bpy.data.objects.new("point", li)
+    ob.visible_camera = False
+    ob.location = loc
+    scene.collection.objects.link(ob)
+    return ob
+
+
+def camera(loc, target, lens=35, fstop=8.0, focus=None, shift_y=0.0):
+    cam = bpy.data.cameras.new("cam")
+    cam.lens = lens
+    cam.sensor_width = 36
+    cam.shift_y = shift_y
+    ob = bpy.data.objects.new("cam", cam)
+    ob.location = loc
+    scene.collection.objects.link(ob)
+    d = Vector(target) - Vector(loc)
+    ob.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+    cam.dof.use_dof = True
+    cam.dof.focus_distance = focus if focus is not None else d.length
+    cam.dof.aperture_fstop = fstop
+    scene.camera = ob
+    return ob
+
+
+# --- hvelv: light -------------------------------------------------------------------------------------------
+def hvelv():
+    R, WALL, BAY, N = 2.6, 4.3, 3.6, 11           # vault radius, wall height to the springing, bay length, bays
+    plaster = surface("plaster", "#e4e3df", 0.9, mottle="#d6d0c9", scale=0.6, bump=0.08, grain=30,
+                      lumps=(1.2, 0.12))
+    ribmat = surface("rib", "#e0ddd8", 0.9, mottle="#d2ccc4", scale=0.8, bump=0.05, grain=30)
+    floor = surface("floor", "#aaa29f", 0.5, mottle="#8e817d", scale=1.2, bump=0.1, grain=8, spec=0.4)
+    length = BAY * N
+    sky("#e4e6e4", "#d3dcdf", -0.05, 0.5, 0.6)
+    # floor, the plain wall on the left, the vault over both
+    plane("floor", (40, length + 20), (0, length / 2, 0), floor)
+    box("left", (0.5, length + 4, WALL), (-R - 0.25, length / 2, WALL / 2), plaster)
+    vault("vault", R, length + 4, 0.4, plaster, y0=-2, z0=WALL)
+    # the arcade on the right: one arched bay per BAY, piers between, the sun comes through
+    for k in range(N):
+        ob = arched_wall(f"bay{k}", BAY, WALL + 0.02, BAY - 0.9, 2.5, 0.42, plaster, edge=0.05)
+        ob.rotation_euler = (0, 0, math.radians(90))
+        ob.location = (R + 0.21, BAY * (k + 0.5), 0)
+    for k in range(N + 1):
+        rib(f"rib{k}", R, 0.22, 0.5, ribmat, BAY * k, WALL)
+        box(f"pilaster{k}", (0.24, 0.5, WALL), (-R + 0.12, BAY * k, WALL / 2), ribmat, edge=0.03)
+        box(f"pier{k}", (0.24, 0.5, WALL), (R - 0.12, BAY * k, WALL / 2), ribmat, edge=0.03)
+    # the far end: a wall with one bright doorway
+    end = arched_wall("end", 2 * R + 2, WALL + R + 1, 1.6, 2.3, 0.5, plaster, edge=0.04)
+    end.location = (0, length + 0.25, 0)
+    sun((-1.0, 0.22, -0.3), 10.0, "#ffd8b0", angle=1.0)
+    scene.view_settings.exposure = 0.35
+    camera((-1.35, -1.2, 1.55), (0.35, 14, 2.35), lens=24, fstop=11)
+
+
+# --- bue: light -------------------------------------------------------------------------------------------
+def bue():
+    sky("#efe6dc", "#dfe3e2", -0.1, 0.5, 0.55)
+    cyc("room", surface("room", "#e2e4e2", 0.85, mottle="#d8d3cc", scale=0.15, bump=0.03, grain=20),
+        y_wall=10, radius=7)
+    clay = surface("clay", "#2e1a22", 0.55, mottle="#45282a", scale=2.2, bump=0.12, grain=260, spec=0.35,
+                   lumps=(2.5, 0.25), speck=("#6e504a", 150))
+    SPAN, RISE = 2.7, 4.6
+
+    def path(t):                                      # a tall arch, its crown pushed a little to the right
+        a = math.pi * (t - 0.5)
+        x = SPAN * math.sin(a) * (1 + 0.08 * math.cos(a) ** 2) + 0.35 * math.cos(a) ** 2
+        return Vector((x, 0, RISE * math.cos(a) ** 0.9 - 0.05))
+
+    def section(t, u):                                # a rounded square, heavy at the feet, thin at the crown
+        th = 0.24 + 0.34 * abs(2 * t - 1) ** 2.2 + 0.05 * t
+        c, s = math.cos(u), math.sin(u)
+        p = 4.0
+        return (th * 0.9 * math.copysign(abs(c) ** (2 / p), c), th * math.copysign(abs(s) ** (2 / p), s))
+
+    arc = sweep("bue", path, section, clay)
+    arc.location = (-2.2, 1.0, 0)
+    arc.rotation_euler = (0, 0, math.radians(-35))
+    sun((0.84, 0.52, -0.28), 5.0, "#ffeedd", angle=1.5)
+    scene.view_settings.exposure = 0.3
+    camera((0.6, -15, 3.6), (1.4, 0, 2.5), lens=45, fstop=8)
+
+
+# --- glod: dark ---------------------------------------------------------------------------------------------
+def glod():
+    sky("#000000", "#000000", strength=0.0)
+    stone = surface("stone", "#8a7470", 0.75, mottle="#423534", scale=0.8, bump=0.12, grain=18)
+    floor = surface("floor", "#3a2c2c", 0.42, mottle="#2c1f22", scale=1.0, bump=0.08, grain=6, spec=0.5)
+    plane("floor", (60, 80), (0, 30, 0), floor)
+    STEP = 3.2
+    for k in range(9):
+        ob = arched_wall(f"wall{k}", 22, 14, 3.4, 3.0, 0.9, stone, edge=0.06)
+        ob.location = (0.0, STEP * k, 0)
+    plane("ceiling", (60, 80), (0, 30, 9.5), stone, rot=(180, 0, 0))
+    far = STEP * 8 + 4.0
+    hot = embers("ember")
+    for k, (dx, dy, r) in enumerate(((0.0, 0.0, 0.2), (0.28, 0.1, 0.14), (-0.22, 0.12, 0.12), (0.1, -0.2, 0.1),
+                                     (-0.05, 0.3, 0.15), (0.36, -0.12, 0.08))):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=r, location=(0.3 + dx, far + dy, r * 0.55))
+        ob = bpy.context.active_object
+        ob.name = f"ember{k}"
+        ob.scale = (1.0, 0.85, 0.7)
+        ob.rotation_euler = (k * 0.7, k * 1.3, k * 2.1)
+        ob.data.materials.append(hot)
+        ob.visible_shadow = False
+    point((0.3, far + 0.2, 1.0), 1400, "#ff7428", radius=0.6)
+    haze(Vector((0, 15, 5)), Vector((24, 50, 10)), 0.02, "#ffffff")
+    bloom(0.5, 0.9, 0.7)
+    camera((-1.1, -7.5, 1.35), (0.5, far, 1.9), lens=40, fstop=4, focus=16)
+
+
+{"hvelv": hvelv, "bue": bue, "glod": glod}[MODE]()
+bpy.ops.render.render(write_still=True)
+if SS > 1:
+    img = bpy.data.images.load(OUT)
+    img.scale(W, H)
+    img.filepath_raw = OUT
+    img.file_format = "PNG"
+    img.save()
+print("wrote", OUT)

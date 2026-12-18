@@ -1,4 +1,4 @@
-1-sirkel-trekant.jpg: made for this theme with Qwen-Image 2.1 Turbo in a local ComfyUI, 1920x1200, 2026-12-18
-2-halvsirkel.jpg: made for this theme with Qwen-Image 2.1 Turbo in a local ComfyUI, 1920x1200, 2026-12-18
-3-gul-sirkel.jpg: made for this theme with Qwen-Image 2.1 Turbo in a local ComfyUI, 1920x1200, 2026-12-18
-4-stabel.jpg: made for this theme with Qwen-Image 2.1 Turbo in a local ComfyUI, 1920x1200, 2026-12-18
+1-sirkel-trekant.jpg: made for this theme in Blender 5.2 from blender/bauhaus.py (sirkel-trekant 1920 1200 256 2), a black cube, a red ball and a yellow triangular block in a cream room corner, pure geometry and procedural materials, 2026-12-18
+2-halvsirkel.jpg: made for this theme in Blender 5.2 from blender/bauhaus.py (halvsirkel 1920 1200 256 2), a red and a blue half-disc on a black beam at the foot of a cream wall, 2026-12-18
+3-gul-sirkel.jpg: made for this theme in Blender 5.2 from blender/bauhaus.py (gul-sirkel 1920 1200 256 2), a yellow disc off the wall, a red block and a black rod, 2026-12-18
+4-gul-sirkel-bildemodell.jpg: the theme's first 3-gul-sirkel.jpg, made for it with Qwen-Image 2.1 Turbo in a local ComfyUI, 1920x1200, 2026-12-18; kept beside the Blender one
