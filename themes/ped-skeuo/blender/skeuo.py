@@ -1323,8 +1323,9 @@ def hifi():
     box("sleeve-bottom", 0, 15.6, -T, PW + 2 * T, 32.0, T, wood_top, bevel=0.25)
     for sx in (-1, 1):
         box("sleeve-cheek", sx * (PW / 2 + T / 2), 15.6, -T, T, 32.0, PH + 2 * T, wood_side, bevel=0.25)
-    # the panel, its face at y = 0, a little behind the front of the sleeve; the meter window cut through it
-    mx, mz, mw, mh = 9.0, 10.0, 10.5, 4.4
+    # the panel, its face at y = 0, a little behind the front of the sleeve; the meter window cut through it,
+    # high in the middle above the balance knob, clear of the knob row and its scales
+    mx, mz, mw, mh = 5.5, 11.4, 10.0, 3.7
     window = [(x + mx, y + mz - PH / 2) for x, y in reversed(rrect(mw, mh, 0.3))]
     prism("panel", rrect(PW - 0.1, PH - 0.1, 0.12), 0.8, alu, (0, 0.4, PH / 2), axis=(0, -1, 0), bevel=0.05,
           hole=window)
@@ -1340,7 +1341,7 @@ def hifi():
     box("dial", mx, 0.95, mz - mh / 2 - 0.2, mw + 0.4, 0.1, mh + 0.4, dial)
     prism("meter-glass", rrect(mw - 0.05, mh - 0.05, 0.3), 0.12, pane, (mx, 0.15, mz), axis=(0, -1, 0))
     # the scale: an arc of ticks, the last stretch red, the needle resting a little left of zero
-    cx, cz, R = mx, mz - 3.7, 4.7
+    cx, cz, R = mx, mz - 3.75, 4.7
     dy = 0.88
     arcs, red_arc = [], []
     vals = ["20", "10", "7", "5", "3", "0", "+3"]
@@ -1366,7 +1367,6 @@ def hifi():
     na = math.radians(104)
     wire("needle", [[(cx, 0.75, cz + 0.9), (cx + (R + 0.3) * math.cos(na), 0.75, cz + (R + 0.3) * math.sin(na))]],
          0.022, ink, resolution=1)
-    front("SIGNAL LEVEL", mx, mz - mh / 2 - 0.65, 0.3)
 
     # the big knobs: fluted aluminium, spun faces, a black fill line for the pointer
     def big_knob(x, z, r, label, turn, scale=None):
@@ -2029,7 +2029,8 @@ def skrivebord():
                  dust=0.15, dust_dist=0.05, seed=6)
     brass_worn = worn("pen-brass-band", "#d8ad66", 1.0, 0.16, smudge=0.05, scratch=0.15, seed=7)
     skrivebord_pen(-3.2, 3.4, 127, resin, brass, brass_worn, lift=0.07)
-    skrivebord_paper(-7.4, 17.5, 18, skrivebord_paper_mat(), material("ink", "#1c2233", roughness=0.35))
+    # far enough in that the whole sheet lies on the field, clear of the raised border (inward > 2.5)
+    skrivebord_paper(-9.7, 17.5, 18, skrivebord_paper_mat(), material("ink", "#1c2233", roughness=0.35))
 
     target = (-10.0, 6.0, 0.5)
     lens((10, -60, 50), target, focal=85, fstop=3.5, focus=(-3.0, 5.0, 0.5))
@@ -2307,7 +2308,6 @@ def bakelitt():
     card = worn("card", "#e6dbc0", 0.0, 0.75, smudge=0.06, dust=0.4, dust_dist=0.15, bump=("noise", 40.0, 0.05),
                 seed=6)
     ink = material("bakelitt-ink", "#16120e", roughness=0.5)
-    ink_red = material("bakelitt-red", "#8e2a1a", roughness=0.55)
     void = material("bakelitt-void", "#050403", roughness=0.7)
     cello = glass("celluloid")
     cp = cello.node_tree.nodes["Principled BSDF"]
@@ -2360,13 +2360,9 @@ def bakelitt():
                            res=4)
     bakelitt_drill(wheel, [(R * math.cos(a), R * math.sin(a)) for a in angles], 0.78, bevel=0.09)
     upright("hub", ring(2.1, 160), 0.12, 0.24, void)
-    # the number card under a celluloid window, held by a chrome ring
+    # the card under a celluloid window, held by a chrome ring; left blank
     zc = 0.39
     upright("card", ring(1.98, 160), zc - 0.03, 0.03, card)
-    engrave("TELEFON", 0, 0.95, zc, 0.3, ink, depth=0.004, spacing=1.25)
-    engrave("44 18 27", 0, 0.05, zc, 0.62, ink, depth=0.004)
-    wire("card-rule", [[(-1.35, -0.55, zc + 0.005), (1.35, -0.55, zc + 0.005)]], 0.012, ink_red, resolution=1)
-    engrave("BRANN 001", 0, -0.98, zc, 0.24, ink_red, depth=0.004, spacing=1.1)
     upright("window", ring(2.02, 160), 0.4, 0.05, cello, bevel=0.02).visible_shadow = False
     bakelitt_plate("clip", ring(2.22, 192), [list(reversed(ring(1.94, 192)))], 0.2, chrome, 0.4, bevel=0.08)
     bakelitt_hang(dial)

@@ -1,7 +1,7 @@
-# Ped Atompunk: four wallpapers of the atomic age, built in Blender from geometry and procedural materials (no
+# Ped Atompunk: five wallpapers of the atomic age, built in Blender from geometry and procedural materials (no
 # image model, no textures, no HDRI, no downloaded models).
 #
-#   blender -b -P atompunk.py -- <rakett|salong|atom|skilt> <out.png> [width height samples supersample]
+#   blender -b -P atompunk.py -- <rakett|salong|atom|skilt|bumerang> <out.png> [width height samples supersample]
 #
 # rakett: blue hour. A chrome rocket on coral enamel fins stands on its pad beside a red launch gantry; floodlights
 #         from below, the last amber light on the horizon, the first stars.
@@ -10,9 +10,15 @@
 # atom:   night. A brass-and-enamel atom model hangs over a cracked dry lake bed; its glowing nucleus throws the
 #         shadows of its orbit rings on the ground, under a sky of stars and a distant range.
 # skilt:  sunset. A Googie roadside sign, a teal fin with a coral boomerang, "MOTELL" and a chrome starburst of
-#         bulbs, by a desert road that runs to the horizon under a sky of lit clouds.
-# One unit is a metre. Skies are the world: an elevation gradient with soft sun lobes, optional stars and a cloud
-# layer, so chrome and enamel reflect a sky rather than a void. The top of each picture stays quiet for the bar.
+#         bulbs, by a desert road that runs to the horizon under a sky of lit clouds. A bold red enamel arrow with a
+#         cream stripe grows out of a chrome hub on the fin, bends down towards the road and the motel, and is
+#         edged with bulbs.
+# bumerang: a 1950s laminate seen from just above: cream boomerangs, teal leaves and small orange eight-point stars,
+#         raised and bevelled enamel pieces scattered with a fixed seed (no overlaps, any rotation) on bottle-green
+#         laminate; a low warm light from the left gives each piece a small soft shadow. Even all over, for windows.
+# One unit is a metre (in bumerang a decimetre). Skies are the world: an elevation gradient with soft sun lobes,
+# optional stars and a cloud layer, so chrome and enamel reflect a sky rather than a void. The top of each picture
+# stays quiet for the bar.
 # supersample N renders at N times the size and averages each N x N block down. RENDER_DEVICE=CPU in the
 # environment keeps the render off the GPU.
 
@@ -1022,6 +1028,56 @@ def text(body, mat, size, loc, rot, extrude=0.06, bev=0.01):
     return ob
 
 
+def googie_arrow(ox, oy, oz, bulb, chrome):
+    """A bold enamel arrow that grows out of the fin's face at (ox, oy, oz): a thick shaft bends right and down to
+    a large head aimed at the road, edged by a ring of bulbs that opens where the shaft leaves the fin; a chrome
+    hub fixes it to the fin."""
+    path = bezier((0.0, 0.0), (4.2, 0.9), (6.0, -2.7), 32)
+    w, hw, hl = 0.66, 1.65, 2.1                    # shaft half-width, head half-width, head length
+    left, right, nrms = [], [], []
+    for i, (x, z) in enumerate(path):
+        a, b = path[max(0, i - 1)], path[min(len(path) - 1, i + 1)]
+        t = Vector((b[0] - a[0], b[1] - a[1])).normalized()
+        nrms.append(Vector((-t.y, t.x)))
+        left.append(Vector((x, z)) + nrms[-1] * w)
+        right.append(Vector((x, z)) - nrms[-1] * w)
+    end, t = Vector(path[-1]), (Vector(path[-1]) - Vector(path[-3])).normalized()
+    nrm = Vector((-t.y, t.x))
+    head = [end + nrm * hw, end + t * hl, end - nrm * hw]
+    outline = left + head + list(reversed(right))
+    red = enamel("arrow-red", "#c63d2b", 0.3, 1.0, 0.05)
+    p = red.node_tree.nodes["Principled BSDF"]
+    p.inputs["Emission Color"].default_value = srgb("#e0533a")
+    p.inputs["Emission Strength"].default_value = 0.35      # lit from the bulbs round it, so it reads in the shade
+    slab("arrow", [tuple(v) for v in outline], 0.46, red, bev=0.1, seg=4, loc=(ox, oy - 0.2, oz), rot=(90, 0, 0))
+    # a cream stripe down the middle of the shaft, ending in a small cream head inside the red one
+    inset = [Vector(q) + n * 0.17 for q, n in zip(path, nrms)][:-2]
+    inset_r = [Vector(q) - n * 0.17 for q, n in zip(path, nrms)][:-2]
+    stripe = inset + [end + nrm * 0.75 - t * 0.05, end + t * 1.05, end - nrm * 0.75 - t * 0.05] + list(reversed(inset_r))
+    slab("arrow-stripe", [tuple(v) for v in stripe], 0.06, lamp("arrow-cream", "#f6ead0", 0.8), bev=0.02,
+         loc=(ox, oy - 0.45, oz), rot=(90, 0, 0))
+    # the ring of bulbs, a little inside the red rim, none under the hub or on the fin
+    lo = [Vector(q) + n * (w - 0.24) for q, n in zip(path, nrms)]
+    ro = [Vector(q) - n * (w - 0.24) for q, n in zip(path, nrms)]
+    hi = [end + nrm * (hw - 0.42) + t * 0.2, end + t * (hl - 0.5), end - nrm * (hw - 0.42) + t * 0.2]
+    ring_pts = lo + hi + list(reversed(ro))
+    dots, carry = [], 0.0
+    for a, b in zip(ring_pts, ring_pts[1:]):
+        seg_len = (b - a).length
+        s = carry
+        while s < seg_len:
+            dots.append(a.lerp(b, s / seg_len))
+            s += 0.46
+        carry = s - seg_len
+    for k, v in enumerate(dots):
+        if v.x > 1.5:
+            ball(f"ab{k}", (ox + v.x, oy - 0.5, oz + v.y), 0.1, bulb, 16)
+    # a domed chrome hub on the fin's face, where the shaft starts
+    lathe("arrow-hub", [(0, 0), (0.86, 0), (0.9, 0.05), (0.82, 0.14), (0.62, 0.24), (0.34, 0.3), (0, 0.32)],
+          metal("hub-chrome", "#dfe3e2", 0.22), seg=64,
+          loc=(ox, oy - 0.42, oz)).rotation_euler = (math.radians(90), 0, 0)
+
+
 def skilt():
     sky([(-1.0, "#2a1d16"), (0.0, "#ffc27a"), (0.03, "#f59c6e"), (0.09, "#d0767a"), (0.2, "#7c5f78"),
          (0.36, "#2d5c63"), (0.7, "#123a3c"), (1.0, "#0c2c2c")],
@@ -1082,23 +1138,7 @@ def skilt():
     for k in range(0, len(outer), 2):
         x, z = outer[k]
         ball(f"bb{k}", (bx + x * 0.985, sy - 0.8, bz + z * 0.985), 0.07, bulb, 16)
-    # the arrow: down towards the road, studded with bulbs
-    path = bezier((0.0, 0.0), (3.6, 0.5), (5.2, -2.0), 24)
-    left, right = [], []
-    for i, (x, z) in enumerate(path):
-        a, b = path[max(0, i - 1)], path[min(len(path) - 1, i + 1)]
-        t = Vector((b[0] - a[0], b[1] - a[1])).normalized()
-        nrm = Vector((-t.y, t.x)) * 0.36
-        left.append((x + nrm.x, z + nrm.y))
-        right.append((x - nrm.x, z - nrm.y))
-    end, t = Vector(path[-1]), (Vector(path[-1]) - Vector(path[-3])).normalized()
-    nrm = Vector((-t.y, t.x))
-    head = [tuple(end + nrm * 0.95), tuple(end + t * 1.3), tuple(end - nrm * 0.95)]
-    slab("arrow", left + head + list(reversed(right)), 0.32, lamp("arrowbox", "#f6ead0", 0.7), bev=0.08, seg=3, loc=(sx + 1.0, sy - 0.45, 5.6),
-         rot=(90, 0, 0))
-    for k, (x, z) in enumerate(path[1::2]):
-        ball(f"ab{k}", (sx + 1.0 + x, sy - 0.66, 5.6 + z), 0.08, bulb, 16)
-    text("LEDIG", neon, 0.55, (sx + 0.7, sy - 0.5, 3.1), (90, 0, 0), extrude=0.03, bev=0.02)
+    googie_arrow(sx + 0.4, sy, 5.3, bulb, chrome)
     # the sputnik starburst on top
     top = Vector((sx + 4.1, sy, 17.6))
     ball("sputnik", top, 0.55, chrome, 64)
@@ -1128,7 +1168,105 @@ def skilt():
     camera((9.0, -18.0, 1.5), (-2.0, 20.0, 7.5), lens=30, fstop=8.0, focus=40)
 
 
-{"rakett": rakett, "salong": salong, "atom": atom, "skilt": skilt}[MODE]()
+# --- bumerang: a 1950s laminate pattern as raised enamel pieces ---------------------------------------------
+def laminate(name, base, fleck, rough=0.32):
+    """Bottle-green laminate: a faint mottle and fine flecks under a satin coat, so a raking light finds a sheen."""
+    m, nt, p = principled(name)
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    mot = node(nt, "ShaderNodeTexNoise", Scale=0.35, Detail=4.0, Roughness=0.5)
+    nt.links.new(tc.outputs["Object"], mot.inputs["Vector"])
+    color = lerp(nt, rgb(base), vmath(nt, "MULTIPLY", rgb(base), (1.08, 1.06, 1.05)), remap(nt, mot.outputs["Fac"],
+                                                                                         0.3, 0.7))
+    vor = nt.nodes.new("ShaderNodeTexVoronoi")
+    vor.inputs["Scale"].default_value = 26.0
+    nt.links.new(tc.outputs["Object"], vor.inputs["Vector"])
+    dot = math_(nt, "MULTIPLY", remap(nt, vor.outputs["Distance"], 0.16, 0.08),
+                remap(nt, sep(nt, vor.outputs["Color"])[0], 0.7, 0.71, interp="LINEAR"))
+    nt.links.new(lerp(nt, color, rgb(fleck), math_(nt, "MULTIPLY", dot, 0.35)), p.inputs["Base Color"])
+    p.inputs["Roughness"].default_value = rough
+    p.inputs["Coat Weight"].default_value = 0.5
+    p.inputs["Coat Roughness"].default_value = 0.18
+    fine = node(nt, "ShaderNodeTexNoise", Scale=90.0, Detail=2.0)
+    nt.links.new(tc.outputs["Object"], fine.inputs["Vector"])
+    b = node(nt, "ShaderNodeBump", Strength=0.05, Distance=0.01)
+    nt.links.new(fine.outputs["Fac"], b.inputs["Height"])
+    nt.links.new(b.outputs["Normal"], p.inputs["Normal"])
+    return m
+
+
+def boomerang_outline(rnd):
+    """Three points joined by inward-bowed curves: two long swept arms and a short elbow, the 1950s boomerang."""
+    a1, a2 = rnd.uniform(0.44, 0.52), rnd.uniform(0.36, 0.44)
+    spread = math.radians(rnd.uniform(95, 115))
+    tips = [Vector((a1, 0.0)), Vector((a2 * math.cos(spread), a2 * math.sin(spread))),
+            Vector((math.cos(spread / 2 + math.pi), math.sin(spread / 2 + math.pi))) * rnd.uniform(0.08, 0.11)]
+    c = (tips[0] + tips[1] + tips[2]) / 3
+    pts = []
+    for p0, p2 in zip(tips, tips[1:] + tips[:1]):
+        mid = (p0 + p2) / 2
+        pts += bezier(tuple(p0), tuple(mid.lerp(c, 0.92)), tuple(p2), 14, end=False)
+    return [(x - c.x, y - c.y) for x, y in pts]
+
+
+def leaf_outline(rnd):
+    L, Wd = rnd.uniform(0.2, 0.23), rnd.uniform(0.095, 0.11)
+    out = []
+    for k in range(36):
+        a = 2 * math.pi * k / 36
+        s = math.sin(a)
+        out.append((L * math.cos(a), Wd * s * (1 - 0.18 * math.cos(a))))    # a little fuller at one end
+    return out
+
+
+def star_outline(r=0.1):
+    return [((r if k % 2 == 0 else r * 0.42) * math.cos(math.pi * k / 8),
+             (r if k % 2 == 0 else r * 0.42) * math.sin(math.pi * k / 8)) for k in range(16)]
+
+
+def bumerang():
+    sky([(-1.0, "#0c1412"), (0.0, "#26302c"), (1.0, "#2c4440")], strength=0.25)
+    scene.view_settings.exposure = 0.9
+    plane("laminate", (60, 40), laminate("laminate", "#003231", "#4f7d72"))
+    cream = enamel("cream", "#f4e6c0", 0.4, 0.8, 0.12)
+    leafm = enamel("leaf", "#2a9a88", 0.35, 0.8, 0.12)
+    starm = enamel("star", "#d9743c", 0.38, 0.8, 0.12)
+    rnd = random.Random(1958)
+    X, Y = 10.4, 6.8                                    # half the scattered field, past the frame on every side
+    placed = []                                         # (x, y, radius)
+
+    def scatter(count, radius, gap, tries=60000):
+        out = []
+        for _ in range(tries):
+            if len(out) >= count:
+                break
+            x, y = rnd.uniform(-X, X), rnd.uniform(-Y, Y)
+            if all((x - px) ** 2 + (y - py) ** 2 > (radius + pr + gap(pr)) ** 2 for px, py, pr in placed):
+                placed.append((x, y, radius))
+                out.append((x, y))
+        return out
+
+    # boomerangs first, then leaves and stars in the gaps; each kind keeps a wider berth from its own kind, so
+    # no kind bunches up and the field stays even
+    boom = scatter(190, 0.42, lambda pr: 0.3 if pr > 0.4 else 0.1)
+    leaves = scatter(110, 0.23, lambda pr: 0.5 if pr == 0.23 else 0.22)
+    stars = scatter(130, 0.14, lambda pr: 0.6 if pr == 0.14 else 0.18)
+    h = 0.035
+    for k, (x, y) in enumerate(boom):
+        slab(f"boom{k}", boomerang_outline(rnd), h, cream, bev=0.012, seg=3, loc=(x, y, h / 2),
+             rot=(0, 0, rnd.uniform(0, 360)), angle=50)
+    for k, (x, y) in enumerate(leaves):
+        slab(f"leaf{k}", leaf_outline(rnd), h, leafm, bev=0.012, seg=3, loc=(x, y, h / 2),
+             rot=(0, 0, rnd.uniform(0, 360)), angle=50)
+    for k, (x, y) in enumerate(stars):
+        slab(f"star{k}", star_outline(rnd.uniform(0.12, 0.14)), h * 0.8, starm, bev=0.008, seg=2,
+             loc=(x, y, h * 0.4), rot=(0, 0, rnd.uniform(0, 360)), angle=50)
+    print("bumerang:", len(boom), "boomerangs,", len(leaves), "leaves,", len(stars), "stars")
+    light("SUN", (0, 0, 0), (0.86, 0.38, -0.34), 4.5, "#ffe0b0", size=10.0)     # low and warm from the left
+    light("AREA", (0, 0, 30), (0, 0, 0), 1200, "#cfe0dc", size=40)                # soft cool skylight
+    camera((0.0, -2.6, 22.0), (0.0, 0.0, 0.0), lens=50, fstop=16.0)
+
+
+{"rakett": rakett, "salong": salong, "atom": atom, "skilt": skilt, "bumerang": bumerang}[MODE]()
 bpy.ops.render.render(write_still=True)
 if SS > 1:
     img = bpy.data.images.load(OUT)

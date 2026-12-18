@@ -1,7 +1,7 @@
-# Ped Umber: three wallpapers of arches and vaults in plaster, fired clay and umber stone, built from geometry and
+# Ped Umber: five wallpapers of arches and vaults in plaster, fired clay and umber stone, built from geometry and
 # procedural materials (no image model, no textures, no HDRI, no downloaded models).
 #
-#   blender -b -P umber.py -- <hvelv|bue|glod> <out.png> [width height samples supersample]
+#   blender -b -P umber.py -- <hvelv|bue|glod|nisjer|kuppel> <out.png> [width height samples supersample]
 #
 # hvelv: light. A plastered barrel-vaulted cloister; a low warm sun rakes in through the arcade on the right and
 #        lays arch-shaped patches on the plain wall and bars of light across the clay floor.
@@ -9,6 +9,10 @@
 #        the left throws its shadow long across the floor as a second, stretched arch.
 # glod:  dark. Arched walls recede one behind the other into near darkness; far back on a wet stone floor a heap of
 #        coals glows ember-orange, lighting only the inner faces of the arches, in a thin haze.
+# nisjer: light. A long plastered wall runs off at an angle; a row of arched niches lined in terracotta each holds
+#        one clay vessel (bowls, jars, a tall amphora), lit by a soft low sun from the left.
+# kuppel: light. Inside a pale plastered rotunda under its dome: arched blind niches round the wall, and the
+#        oculus overhead throws one disc of sun onto a single clay vase standing on the floor.
 # Light is a sun lamp (a small angle, so shadows soften with distance) and a world gradient for the sky, or in glod
 # one point lamp over the coals. The view transform is AgX, so sun patches roll off instead of clipping. One unit
 # is one metre. The top of each picture stays quiet for the bar. supersample N renders at N times the size and
@@ -537,7 +541,192 @@ def glod():
     camera((-1.1, -7.5, 1.35), (0.5, far, 1.9), lens=40, fstop=4, focus=16)
 
 
-{"hvelv": hvelv, "bue": bue, "glod": glod}[MODE]()
+# --- helpers for nisjer and kuppel --------------------------------------------------------------------------
+def spline(pts, per=12):
+    """A smooth curve through the (r, z) control points (Catmull-Rom), `per` points per span."""
+    p = [pts[0]] + list(pts) + [pts[-1]]
+    out = []
+    for i in range(1, len(p) - 2):
+        for k in range(per):
+            t = k / per
+            out.append(tuple(0.5 * (2 * p[i][j] + (-p[i - 1][j] + p[i + 1][j]) * t
+                                    + (2 * p[i - 1][j] - 5 * p[i][j] + 4 * p[i + 1][j] - p[i + 2][j]) * t * t
+                                    + (-p[i - 1][j] + 3 * p[i][j] - 3 * p[i + 1][j] + p[i + 2][j]) * t ** 3)
+                             for j in (0, 1)))
+    out.append(tuple(pts[-1]))
+    return out
+
+
+def lathe(name, prof, mat, n=96, smooth=True):
+    """Turn the (r, z) profile once round the z axis, as a potter's wheel or a turned dome."""
+    bm = bmesh.new()
+    vs = [bm.verts.new((r, 0, z)) for r, z in prof]
+    es = [bm.edges.new((vs[i], vs[i + 1])) for i in range(len(vs) - 1)]
+    bmesh.ops.spin(bm, geom=vs + es, cent=(0, 0, 0), axis=(0, 0, 1), angle=2 * math.pi, steps=n,
+                   use_merge=True)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = from_bmesh(name, bm, mat)
+    for f in ob.data.polygons:
+        f.use_smooth = smooth
+    return ob
+
+
+def vessel(name, outline, wall, mat, loc, turn=0.0):
+    """A thrown pot: `outline` is the outside from the foot up to the lip as (r, z) control points; the inside
+    follows it `wall` in, down to a floor `wall` thick."""
+    out = spline(outline)
+    inner = [(max(r - wall, 0.0), z) for r, z in reversed(out) if z > wall * 1.5]
+    prof = [(0.0, 0.0)] + out + [(out[-1][0] - wall * 0.5, out[-1][1] + wall * 0.3)] + inner + [(0.0, wall)]
+    ob = lathe(name, prof, mat, n=72)
+    ob.location = loc
+    ob.rotation_euler = (0, 0, turn)
+    return ob
+
+
+def tomb(name, wide, spring, depth, mat=None, n=24):
+    """An arch-topped prism (a niche's shape): `wide` across x, flat sides up to `spring`, a half-round head;
+    `depth` along y from 0 to depth."""
+    a = wide / 2
+    outline = [(a, 0.0)] + [(a * math.cos(math.pi * k / n), spring + a * math.sin(math.pi * k / n))
+                            for k in range(n + 1)] + [(-a, 0.0)]
+    bm = bmesh.new()
+    f0 = bm.faces.new([bm.verts.new((x, 0, z)) for x, z in outline])
+    f1 = bm.faces.new([bm.verts.new((x, depth, z)) for x, z in reversed(outline)])
+    k = len(outline)
+    v0, v1 = f0.verts, list(reversed(f1.verts))
+    for i in range(k):
+        bm.faces.new((v0[i], v1[i], v1[(i + 1) % k], v0[(i + 1) % k]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return from_bmesh(name, bm, mat or bpy.data.materials.new(name))
+
+
+# --- nisjer: light ------------------------------------------------------------------------------------------
+def nisjer():
+    sky("#efe6dc", "#dfe3e2", -0.1, 0.5, 0.6)
+    plaster = surface("plaster", "#e6e0d9", 0.9, mottle="#d9cfc6", scale=0.5, bump=0.1, grain=30,
+                      lumps=(1.4, 0.07))
+    inner = surface("inner", "#c39684", 0.9, mottle="#b07f6e", scale=1.2, bump=0.08, grain=40, lumps=(3, 0.1))
+    floor = surface("floor", "#bfb2ab", 0.6, mottle="#a8978f", scale=0.8, bump=0.08, grain=10, spec=0.35)
+    clays = [surface(f"clay{k}", c, 0.5, mottle=m, scale=3.0, bump=0.1, grain=220, spec=0.4, lumps=(4, 0.15),
+                     speck=(s, 160))
+             for k, (c, m, s) in enumerate((("#2e1a22", "#45282a", "#6e504a"),
+                                            ("#6e3f30", "#83503c", "#a77a62"),
+                                            ("#4a2e2b", "#5b3a33", "#8a6a60")))]
+    PITCH, OPEN, SPRING, THICK, SILL, HIGH, N = 1.7, 0.92, 0.95, 0.6, 0.85, 6.0, 9
+    span = PITCH * N
+    plane("floor", (60, 40), (0, -10, 0), floor)
+    box("base", (span + 4, THICK + 0.3, SILL), (0, 0.15, SILL / 2), plaster, edge=0.02)
+    # one wall over the base, the niches cut into it in one go, so no seam shows between them
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, SILL + (HIGH - SILL) / 2))
+    wall = bpy.context.active_object
+    wall.name = "wall"
+    wall.scale = (span + 4, THICK, HIGH - SILL)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    wall.data.materials.append(plaster)
+    cuts = []
+    for k in range(N):
+        c = tomb(f"cut{k}", OPEN, SPRING, THICK + 0.4)
+        c.location = (PITCH * (k - (N - 1) / 2), -THICK / 2 - 0.2, SILL - 0.001)
+        cuts.append(c)
+    bpy.ops.object.select_all(action="DESELECT")
+    for c in cuts:
+        c.select_set(True)
+    bpy.context.view_layer.objects.active = cuts[0]
+    bpy.ops.object.join()
+    cuts[0].hide_render = True
+    boo = wall.modifiers.new("niches", "BOOLEAN")
+    boo.operation = "DIFFERENCE"
+    boo.object = cuts[0]
+    boo.solver = "EXACT"
+    bevel(wall, 0.03, segments=3, angle=30)
+    finish(wall, smooth_angle=30)
+    box("back", (span + 4, 0.2, HIGH), (0, THICK / 2 + 0.1, HIGH / 2), inner)
+    # one thrown pot in each niche: amphora, bowl, bottle, jar ... in three clays
+    shapes = [
+        [(0.06, 0), (0.13, 0.08), (0.17, 0.28), (0.12, 0.5), (0.05, 0.6), (0.045, 0.7), (0.07, 0.74)],
+        [(0.07, 0), (0.17, 0.06), (0.2, 0.16), (0.19, 0.2)],
+        [(0.07, 0), (0.14, 0.12), (0.12, 0.3), (0.035, 0.42), (0.03, 0.56), (0.045, 0.58)],
+        [(0.09, 0), (0.17, 0.14), (0.16, 0.34), (0.1, 0.42), (0.11, 0.46)],
+        [(0.05, 0), (0.1, 0.1), (0.18, 0.36), (0.1, 0.62), (0.06, 0.7), (0.1, 0.8)],
+        [(0.06, 0), (0.15, 0.04), (0.19, 0.1), (0.21, 0.14)],
+        [(0.08, 0), (0.15, 0.18), (0.13, 0.38), (0.05, 0.48), (0.05, 0.62), (0.07, 0.64)],
+        [(0.1, 0), (0.18, 0.2), (0.15, 0.4), (0.12, 0.44), (0.13, 0.47)],
+        [(0.06, 0), (0.12, 0.1), (0.15, 0.3), (0.08, 0.5), (0.06, 0.62), (0.09, 0.66)],
+    ]
+    for k in range(N):
+        vessel(f"pot{k}", [(r * 1.3, z * 1.3) for r, z in shapes[k]], 0.015, clays[(k * 2) % 3],
+               (PITCH * (k - (N - 1) / 2) + 0.05 * math.sin(k * 2.3), 0.02, SILL), turn=k)
+    sun((0.62, 0.6, -0.5), 7.0, "#ffe2c4", angle=1.0)
+    scene.view_settings.exposure = -0.1
+    camera((3.0, -6.4, 1.3), (-0.6, 0, 1.75), lens=38, fstop=5.6)
+
+
+# --- kuppel: light ------------------------------------------------------------------------------------------
+def kuppel():
+    sky("#f3e7d8", "#cfdce2", -0.1, 0.6, 2.0)
+    plaster = surface("plaster", "#e8e2db", 0.9, mottle="#dad1c8", scale=0.4, bump=0.08, grain=30,
+                      lumps=(1.0, 0.14))
+    trim = surface("trim", "#e2dbd3", 0.85, mottle="#d4cac0", scale=0.8, bump=0.05, grain=30)
+    floor = surface("floor", "#c9a08f", 0.55, mottle="#b48978", scale=0.9, bump=0.1, grain=8, spec=0.4,
+                    lumps=(2.0, 0.08))
+    R, H, T, EYE = 5.0, 4.6, 0.8, math.radians(79)       # inner radius, drum height, wall, oculus edge angle
+    plane("floor", (40, 40), (0, 0, 0), floor)
+    drum = lathe("drum", [(R + T / 2, -0.1), (R + T / 2, H + 0.05)], plaster, n=128)
+    sol = drum.modifiers.new("solid", "SOLIDIFY")
+    sol.thickness = T
+    sol.offset = 0
+    # eight arched niches round the drum, cut in from inside: blind ahead, open to the sky behind the camera
+    cutters = []
+    for k in range(8):
+        c = tomb(f"cut{k}", 1.5, 2.3, 0.8 if k < 4 else 2.0)
+        a = 2 * math.pi * (k + 0.5) / 8
+        c.location = (R - 0.45) * Vector((math.cos(a), math.sin(a), 0)) + Vector((0, 0, 0.7))
+        c.rotation_euler = (0, 0, a - math.pi / 2)
+        cutters.append(c)
+    bpy.ops.object.select_all(action="DESELECT")
+    for c in cutters:
+        c.select_set(True)
+    bpy.context.view_layer.objects.active = cutters[0]
+    bpy.ops.object.join()
+    cutter = cutters[0]
+    cutter.hide_render = True
+    cutter.display_type = "WIRE"
+    boo = drum.modifiers.new("niches", "BOOLEAN")
+    boo.operation = "DIFFERENCE"
+    boo.object = cutter
+    boo.solver = "EXACT"
+    finish(drum, smooth_angle=30)
+    # the dome: a hemisphere shell that stops at the oculus
+    prof = [((R + 0.25) * math.cos(EYE * k / 64), H + (R + 0.25) * math.sin(EYE * k / 64))
+            for k in range(65)]
+    dome = lathe("dome", prof, plaster, n=128)
+    sol = dome.modifiers.new("solid", "SOLIDIFY")
+    sol.thickness = 0.5
+    sol.offset = 0
+    finish(dome, smooth_angle=60)
+    ro = R * math.cos(EYE)
+    lathe("collar", spline([(ro, H + R * math.sin(EYE) - 0.05), (ro - 0.06, H + R * math.sin(EYE) + 0.15),
+                            (ro, H + R * math.sin(EYE) + 0.6)], per=6), trim, n=96)
+    # a cornice at the springing and a plinth along the floor
+    lathe("cornice", [(R + 0.02, H - 0.35), (R - 0.12, H - 0.3), (R - 0.14, H - 0.12), (R - 0.3, H - 0.02),
+                      (R - 0.3, H + 0.06), (R + 0.02, H + 0.06)], trim, n=128, smooth=False)
+    lathe("plinth", [(R + 0.02, 0.32), (R - 0.08, 0.3), (R - 0.1, 0.0)], trim, n=128, smooth=False)
+    # sun through the oculus: its disc lands on the drum ahead, across a niche
+    target = Vector((0.5, R - 0.4, 0.25))
+    top = Vector((0, 0, H + R * math.sin(EYE)))
+    sun(target - top, 9.0, "#ffe0bc", angle=0.8)
+    # one tall clay jar stands where the light falls; its shadow climbs the wall inside the disc
+    clay = surface("clay", "#4a2e2b", 0.5, mottle="#5b3a33", scale=3.0, bump=0.1, grain=220, spec=0.4,
+                   lumps=(4, 0.15), speck=("#8a6a60", 160))
+    vessel("jar", [(0.1, 0), (0.22, 0.2), (0.27, 0.55), (0.18, 0.95), (0.08, 1.1), (0.075, 1.22), (0.11, 1.27)],
+           0.02, clay, (0.55, R - 0.75, 0), turn=0.4)
+    scene.view_settings.exposure = 3.0
+    bloom(0.2, 1.5, 0.7)
+    camera((-0.4, -3.6, 1.5), (0.2, R, 3.1), lens=24, fstop=8)
+
+
+{"hvelv": hvelv, "bue": bue, "glod": glod, "nisjer": nisjer, "kuppel": kuppel}[MODE]()
 bpy.ops.render.render(write_still=True)
 if SS > 1:
     img = bpy.data.images.load(OUT)

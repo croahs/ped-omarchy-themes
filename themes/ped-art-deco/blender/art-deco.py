@@ -357,9 +357,9 @@ def soloppgang():
 import random
 
 
-def persp_setup(exposure=0.0):
+def persp_setup(exposure=0.0, look="AgX - Base Contrast"):
     scene.view_settings.view_transform = "AgX"
-    scene.view_settings.look = "AgX - Base Contrast"
+    scene.view_settings.look = look
     scene.view_settings.exposure = exposure
     scene.cycles.max_bounces = 6
     scene.cycles.transparent_max_bounces = 16
@@ -440,15 +440,22 @@ def nsepc(nt, col):
     return s.outputs
 
 
-HAZE = {"color": "#6f7d80", "strength": 1.0, "dist": 2500.0, "max": 0.92}
+HAZE = {"color": "#6f7d80", "strength": 1.0, "dist": 2500.0, "max": 0.92, "low": 0.0, "low_h": 80.0}
 
 
 def fogged(nt, shader):
     """Aerial perspective: mix the surface toward the haze colour by its distance from the camera, so the far
-    city dissolves into the horizon sky instead of ending at a line."""
+    city dissolves into the horizon sky instead of ending at a line. With HAZE["low"] the haze is that many
+    times thicker at the ground, thinning out over HAZE["low_h"] metres, so the feet of the towers sink into
+    it while their crowns stand clear."""
     cam = nt.nodes.new("ShaderNodeCameraData")
-    f = nmath(nt, "SUBTRACT", 1.0, nmath(nt, "EXPONENT", nmath(nt, "DIVIDE", cam.outputs["View Distance"],
-                                                                -HAZE["dist"])))
+    depth = nmath(nt, "DIVIDE", cam.outputs["View Distance"], -HAZE["dist"])
+    if HAZE["low"]:
+        geo = nt.nodes.new("ShaderNodeNewGeometry")
+        _, _, wz = nsep(nt, geo.outputs["Position"])
+        low = nmath(nt, "EXPONENT", nmath(nt, "DIVIDE", nmath(nt, "MAXIMUM", wz, 0.0), -HAZE["low_h"]))
+        depth = nmath(nt, "MULTIPLY", depth, nmath(nt, "ADD", 1.0, nmath(nt, "MULTIPLY", low, HAZE["low"])))
+    f = nmath(nt, "SUBTRACT", 1.0, nmath(nt, "EXPONENT", depth))
     em = nt.nodes.new("ShaderNodeEmission")
     em.inputs["Color"].default_value = srgb(HAZE["color"])
     em.inputs["Strength"].default_value = HAZE["strength"]
@@ -524,17 +531,43 @@ def facade(name, stone="#59606a", lit=0.45, cw=1.6, fh=3.8, glow=5.0, fog=True):
     return m
 
 
-def crownlit(name, stone="#cdbb98", step=8.0, glow=1.6, share=0.55):
-    """Floodlit crown stone: each step brightest at its foot, where the lamps on the ledge below stand, and
-    fading upward; only some towers (by object random) have their floodlights on."""
+def fluted(name, color, pitch=0.7, depth=0.25):
+    """Stone with shallow vertical flutes on its vertical faces (a bump, no geometry)."""
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
     p = nt.nodes["Principled BSDF"]
-    p.inputs["Base Color"].default_value = srgb(stone)
+    p.inputs["Base Color"].default_value = srgb(color)
+    p.inputs["Roughness"].default_value = 0.6
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    x, y, _ = nsep(nt, tc.outputs["Object"])
+    nx, ny, nz = nsep(nt, tc.outputs["Normal"])
+    u = nmath(nt, "ADD", nmath(nt, "MULTIPLY", x, nmath(nt, "ABSOLUTE", ny)),
+              nmath(nt, "MULTIPLY", y, nmath(nt, "ABSOLUTE", nx)))
+    wave = nmath(nt, "ABSOLUTE", nmath(nt, "SINE", nmath(nt, "MULTIPLY", u, math.pi / pitch)))
+    wave = nmath(nt, "MULTIPLY", wave, nmath(nt, "LESS_THAN", nmath(nt, "ABSOLUTE", nz), 0.5))
+    bump = nt.nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = 1.0
+    bump.inputs["Distance"].default_value = depth
+    nt.links.new(nmath(nt, "POWER", wave, 0.5), bump.inputs["Height"])
+    nt.links.new(bump.outputs["Normal"], p.inputs["Normal"])
+    fogged(nt, p.outputs[0])
+    return m
+
+
+def crownlit(name, stone="#cdbb98", step=8.0, glow=1.6, share=0.55):
+    """Floodlit crown stone: each step brightest at its foot, where the lamps on the ledge below stand, and
+    fading upward; only some towers (by object random) have their floodlights on. The stone itself varies by
+    tower between the given colour and a verdigris green."""
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    nt = m.node_tree
+    p = nt.nodes["Principled BSDF"]
     p.inputs["Roughness"].default_value = 0.7
     tc = nt.nodes.new("ShaderNodeTexCoord")
     oi = nt.nodes.new("ShaderNodeObjectInfo")
+    green = nmath(nt, "GREATER_THAN", nmath(nt, "FRACT", nmath(nt, "MULTIPLY", oi.outputs["Random"], 5.17)), 0.7)
+    nt.links.new(nmix(nt, green, srgb(stone), srgb("#5e8a7c")), p.inputs["Base Color"])
     _, _, z = nsep(nt, tc.outputs["Object"])
     _, _, nz = nsep(nt, tc.outputs["Normal"])
     fade = nmath(nt, "POWER", nmath(nt, "SUBTRACT", 1.0, nmath(nt, "FRACT", nmath(nt, "DIVIDE", z, step))), 2.5)
@@ -867,7 +900,7 @@ def metropol():
     of sodium light between thousands of windows, and the far city dissolving into the warm haze under the sky.
     Every tower is one of a few dozen meshes, placed as linked copies."""
     persp_setup()
-    HAZE.update(color="#53675f", strength=0.32, dist=2000.0, max=1.0)
+    HAZE.update(color="#53675f", strength=0.32, dist=2600.0, max=1.0, low=4.5, low_h=90.0)
     sky_world([(0.0, "#53675f"), (0.0909, "#53675f"), (0.115, "#b58260"), (0.15, "#6f7468"), (0.23, "#2f4d5a"),
                (0.45, "#163440"), (1.0, "#08171d")], strength=0.36, glow_dir=(-0.6, 1.0, 0.0),
               glow_col="#e09a5c", glow=0.25, glow_pow=12.0)
@@ -885,11 +918,10 @@ def metropol():
                                   rng.choice(kinds[:3])) for s in range(18)])
     low = tower_set("l", mats, [(100 + s, rng.uniform(12, 30), rng.uniform(12, 30), rng.uniform(16, 70), "flat")
                                 for s in range(10)])
-    heroes = tower_set("h", mats, [(500, 24, 22, 340, "spire"), (501, 26, 26, 330, "fan"),
+    heroes = tower_set("h", [fac, stone, gilt, crownlit("crown-hero", share=1.1), dark], [(500, 24, 22, 340, "spire"), (501, 26, 26, 330, "fan"),
                                    (502, 20, 24, 300, "stepped"), (503, 22, 18, 350, "spire")])
 
     streets("streets", 110.0, 22.0, x0=-80000, x1=80000, y1=80000)
-    low_mist((0.0, 4600.0, 60.0), (12000.0, 9000.0, 120.0), 0.008, "#b4bdb2")
 
     B = 110.0
     downtowns = [(-260.0, 1150.0, 650.0), (520.0, 2300.0, 800.0), (-1300.0, 2900.0, 700.0)]
@@ -923,8 +955,8 @@ def metropol():
         place(proto, x, y, 0.0, 1.0)
 
     # searchlights from two far crowns, crossing low over the skyline
-    beam((-900.0, 2600.0, 300.0), 10.0, 60.0, 1150.0, 1.5, 50.0, strength=0.22)
-    beam((700.0, 3000.0, 280.0), -18.0, 55.0, 1150.0, 1.5, 50.0, strength=0.2)
+    beam((-900.0, 2600.0, 300.0), 22.0, 48.0, 1100.0, 1.5, 50.0, strength=0.22)
+    beam((700.0, 3000.0, 280.0), -28.0, 44.0, 1100.0, 1.5, 50.0, strength=0.2)
 
     # the terrace: parapet with stepped merlons, gilt band and coping, a sunburst finial at the left
     g = Geo()
@@ -941,8 +973,10 @@ def metropol():
             g.box(x - hw, x + hw, py - 0.05 - 0.04 * k, py + 0.75, top + 0.45 * k, top + 0.45 * (k + 1), STONE)
             g.box(x - hw - 0.03, x + hw + 0.03, py - 0.1 - 0.04 * k, py + 0.8, top + 0.45 * (k + 1) - 0.08,
                   top + 0.45 * (k + 1), GILT)
-    # the finial's stepped plinth
+    # the finial's pedestal, a pier of the tower rising past the parapet, and its stepped plinth
     fx, fy = -5.0, 15.0
+    g.box(fx - 1.9, fx + 1.9, fy - 1.2, fy + 1.2, 150.0, top, STONE)
+    g.box(fx - 1.98, fx + 1.98, fy - 1.28, fy + 1.28, top - 0.5, top - 0.3, GILT)
     for k, (hw, hd) in enumerate(((1.6, 0.9), (1.25, 0.7), (0.9, 0.5))):
         g.box(fx - hw, fx + hw, fy - hd, fy + hd, top + 0.4 * k, top + 0.4 * (k + 1), STONE)
         g.box(fx - hw - 0.04, fx + hw + 0.04, fy - hd - 0.04, fy + hd + 0.04, top + 0.4 * (k + 1) - 0.07,
@@ -1001,21 +1035,21 @@ def krone():
     arch (jade enamel half-disc, gilt ribs and rims, lit slots between the ribs, a copper boss) in a stepped
     frame, gilt-capped corner piers, a fluted lantern and a ringed needle on top. Other crowns stand soft in the
     warm haze behind it."""
-    persp_setup()
-    HAZE.update(color="#d98a5e", strength=0.32, dist=2600.0, max=0.85)
+    persp_setup(exposure=0.3, look="AgX - Punchy")
+    HAZE.update(color="#d98a5e", strength=0.26, dist=2600.0, max=0.85)
     sky_world([(0.0, "#d98a5e"), (0.0909, "#d98a5e"), (0.13, "#e6a070"), (0.2, "#c89a88"), (0.32, "#6f8a96"),
-               (0.55, "#2f5868"), (1.0, "#163240")], strength=0.32, glow_dir=(0.95, 0.1, 0.06),
+               (0.55, "#2f5868"), (1.0, "#163240")], strength=0.26, glow_dir=(0.95, 0.1, 0.06),
               glow_col="#ffb36a", glow=1.5, glow_pow=10.0)
     rng = random.Random(1930)
 
     fac = facade("facade", stone="#b3a68b", lit=0.22, glow=3.0)
-    stone = pmat("stone", "#c2b496", roughness=0.62)
+    stone = fluted("stone", "#c2b496")
     gilt = pmat("gilt", "#e8b04a", metallic=1.0, roughness=0.3, emit="#ffcf8a", emit_strength=0.12)
     crown = crownlit("crown", stone="#d9ccae", glow=0.35, share=0.3)
     dark = pmat("roof", "#2b2f2e", roughness=0.8)
     enamel = pmat("enamel", "#1d5752", roughness=0.18, coat=1.0)
     copper = pmat("copper-p", "#c8714a", metallic=1.0, roughness=0.2)
-    slot = pmat("slot", "#20150c", roughness=0.4, emit="#ff9a50", emit_strength=1.4)
+    slot = pmat("slot", "#20150c", roughness=0.4, emit="#ff8a3c", emit_strength=0.55)
     mats = [fac, stone, gilt, crown, dark, enamel, copper, slot]
     ENAMEL, COPPER_, SLOT = 5, 6, 7
 
@@ -1087,6 +1121,12 @@ def krone():
                     g.poly(pts if sgn < 0 else pts[::-1], SLOT)
             cx, cy = (0.0, sgn * (hw + o + 0.08)) if axis == "x" else (sgn * (hw + o + 0.08), 0.0)
             rims.append(varc(cx, cy, z + 0.3, r, axis, 1, n=72))
+            for q in range(1, 2 * nrib):
+                a = math.pi * q / (2 * nrib)
+                ro = r + (0.75 if q % 2 else 0.45)
+                ribs.append([(cx + c, cy, z + 0.3 + s_) if axis == "x" else (cx, cy + c, z + 0.3 + s_)
+                             for c, s_ in ((r * 1.03 * math.cos(a), r * 1.03 * math.sin(a)),
+                                           (ro * math.cos(a), ro * math.sin(a)))])
             fine.append(varc(cx, cy, z + 0.3, r * 0.58, axis, 1, n=56))
             fine.append(varc(cx, cy, z + 0.3, r * 0.3, axis, 1, n=40))
             # copper boss at the hub
@@ -1146,9 +1186,9 @@ def krone():
             continue
         place(protos[k % len(protos)], x, y, rng.choice((0, 0.5, 1.0)) * math.pi, rng.uniform(0.5, 0.75))
 
-    # the low sun from the right, a cool sky fill from the left
-    plight("SUN", (0, 0, 0), (84, 0, 100), 9.0, size=1.0, color=(1.0, 0.6, 0.32))
-    look((62.0, -112.0, 258.0), (22.0, 0.0, 281.0), lens=35.0, dof=(125.0, 2.8))
+    # the low sun from the right and a little in front, so the faces catch it at an angle
+    plight("SUN", (0, 0, 0), (83, 0, 72), 8.0, size=1.0, color=(1.0, 0.52, 0.24))
+    look((62.0, -112.0, 258.0), (22.0, 0.0, 288.0), lens=35.0, dof=(125.0, 2.8))
 
 
 # --- juv: the street canyon, looking up --------------------------------------------------------------------
@@ -1193,7 +1233,7 @@ def juv():
     beam((60.0, 520.0, 330.0), -110.0, 70.0, 1800.0, 1.2, 60.0, strength=0.5)
     closer = tower_object("closer", mats, 777, 26, 26, 420, "spire", pier=(0.6, 1.6))
     place(closer, 0.0, 760.0, 0.0, 1.0)
-    pcamera((0.0, 0.0, 2.0), (150.0, 0.0, 0.0), lens=20.0)
+    pcamera((0.0, 0.0, 2.0), (146.0, 0.0, 0.0), lens=20.0)
 
 
 camera()

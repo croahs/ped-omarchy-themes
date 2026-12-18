@@ -16,7 +16,7 @@ Some themes ship `hyprland.lua` or `foot.ini`. Installed this way (as plain fold
 
 | Theme | Backgrounds |
 | --- | --- |
-| ped-art-deco | 3 |
+| ped-art-deco | 5 |
 | ped-atompunk | 4 |
 | ped-bauhaus | 4 |
 | ped-boresol | 3 |
@@ -25,9 +25,9 @@ Some themes ship `hyprland.lua` or `foot.ini`. Installed this way (as plain fold
 | ped-her | 3 |
 | ped-nordlys | 4 |
 | ped-nosedive | 4 |
-| ped-skeuo | 2 |
+| ped-skeuo | 5 |
 | ped-snofonn | 4 |
-| ped-umber | 2 |
+| ped-umber | 3 |
 
 A few Wallhaven wallpapers are not included; see [WALLPAPERS.md](WALLPAPERS.md) for links.
 
