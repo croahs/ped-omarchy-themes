@@ -17,7 +17,7 @@ Some themes ship `hyprland.lua` or `foot.ini`. Installed this way (as plain fold
 | Theme | Backgrounds |
 | --- | --- |
 | ped-art-deco | 3 |
-| ped-atompunk | 2 |
+| ped-atompunk | 4 |
 | ped-bauhaus | 4 |
 | ped-boresol | 3 |
 | ped-brutal | 4 |
