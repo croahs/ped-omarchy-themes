@@ -1,0 +1,43 @@
+# Ped Bauhaus: Bauhaus: cream paper, black rules, red for the one thing in focus; square corners on a strict, even grid.
+# From the Interfaces design language of the same name (skills/design-languages). Contrast on background:
+# foreground >= 7:1, every ANSI colour and muted >= 4.5:1. Shapes live in hyprland.lua, surfaces in shell.toml.
+
+mode = "light"
+
+# Surfaces
+background = "#eee8d9"
+dark_background = "#f3eee2"
+darker_background = "#f7f3ea"
+lighter_background = "#ddd5c2"
+selection = "#f0c419"
+selection_background = "#f0c419"
+selection_foreground = "#202321"
+
+# Text
+foreground = "#202321"
+light_foreground = "#34383a"
+bright_foreground = "#101211"
+dark_foreground = "#5d605c"
+muted = "#5d605c"
+
+# Accent and ANSI colours
+accent = "#b62e25"
+red = "#b62e25"
+yellow = "#846200"
+orange = "#a84a14"
+green = "#2e6b47"
+cyan = "#1f6a78"
+blue = "#24508f"
+magenta = "#7a3e78"
+brown = "#6b4a2a"
+
+bright_red = "#8c2720"
+bright_yellow = "#674e04"
+bright_green = "#26553a"
+bright_cyan = "#1b545e"
+bright_blue = "#1f4070"
+bright_magenta = "#60335e"
+
+# Window borders
+hyprland_active_border = "rgba(b62e25ff)"
+hyprland_inactive_border = "rgba(202321ff)"

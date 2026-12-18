@@ -1,0 +1,43 @@
+# Ped Glass: Glassmorphism: frosted, see-through layers over a pale blue field; thin luminous edges, soft shadows, real blur.
+# From the Interfaces design language of the same name (skills/design-languages). Contrast on background:
+# foreground >= 7:1, every ANSI colour and muted >= 4.5:1. Shapes live in hyprland.lua, surfaces in shell.toml.
+
+mode = "light"
+
+# Surfaces
+background = "#eef5fa"
+dark_background = "#f4f8fb"
+darker_background = "#f9fbfd"
+lighter_background = "#d6e3ee"
+selection = "#bcd3e6"
+selection_background = "#bcd3e6"
+selection_foreground = "#132f43"
+
+# Text
+foreground = "#132f43"
+light_foreground = "#2a4558"
+bright_foreground = "#0a1d2b"
+dark_foreground = "#586e80"
+muted = "#586e80"
+
+# Accent and ANSI colours
+accent = "#17566c"
+red = "#a83a3a"
+yellow = "#7d6510"
+orange = "#9c5520"
+green = "#2d7356"
+cyan = "#1f6f80"
+blue = "#2f5f9e"
+magenta = "#7a4f99"
+brown = "#7a5a46"
+
+bright_red = "#803336"
+bright_yellow = "#605317"
+bright_green = "#245e4b"
+bright_cyan = "#1a5a6b"
+bright_blue = "#264e81"
+bright_magenta = "#5e427e"
+
+# Window borders
+hyprland_active_border = "rgba(ffffffee) rgba(17566c99) 135deg"
+hyprland_inactive_border = "rgba(ffffff77)"

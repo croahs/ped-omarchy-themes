@@ -1,0 +1,42 @@
+# Ped Snøfonn: a draft Omarchy theme from the author's own photos, started in Aether.
+# Snow-covered mountains under a clear winter sky: snow white, slate ink, sky blue.
+# Contrast on background: foreground >= 7:1, every ANSI colour and muted >= 4.5:1.
+
+mode = "light"
+
+# Surfaces
+background = "#eef2f7"
+dark_background = "#f3f6f9"
+darker_background = "#f7f9fb"
+lighter_background = "#dde2e8"
+selection = "#c4d5e7"
+selection_background = "#c4d5e7"
+selection_foreground = "#1c283a"
+
+# Text
+foreground = "#1c283a"
+light_foreground = "#354051"
+bright_foreground = "#0e141d"
+dark_foreground = "#666f7a"
+muted = "#666e79"
+
+# Accent and ANSI colours
+accent = "#2f6db0"
+red = "#b23f3d"
+yellow = "#8a6a10"
+orange = "#a8551f"
+green = "#2f7a4c"
+cyan = "#1d7787"
+blue = "#2f6db0"
+magenta = "#8a4d9b"
+brown = "#7a5a46"
+
+bright_red = "#852f2e"
+bright_yellow = "#68500c"
+bright_green = "#235c39"
+bright_cyan = "#165965"
+bright_blue = "#235284"
+bright_magenta = "#683a74"
+
+# Window borders: the accent when active, a quiet tint of the surface when not.
+hyprland_inactive_border = "rgba(c8ced5aa)"

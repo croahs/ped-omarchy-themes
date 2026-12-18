@@ -1,0 +1,43 @@
+# Ped Skeuo: Skeuomorphism: a dark walnut and brass desk, warm paper-cream type, light from the upper left and contact shadows below.
+# From the Interfaces design language of the same name (skills/design-languages). Contrast on background:
+# foreground >= 7:1, every ANSI colour and muted >= 4.5:1. Shapes live in hyprland.lua, surfaces in shell.toml.
+
+mode = "dark"
+
+# Surfaces
+background = "#2a231c"
+dark_background = "#221c16"
+darker_background = "#1a1511"
+lighter_background = "#3a3128"
+selection = "#5c3f2c"
+selection_background = "#5c3f2c"
+selection_foreground = "#f7efdc"
+
+# Text
+foreground = "#f7efdc"
+light_foreground = "#e6dcc6"
+bright_foreground = "#fffaf0"
+dark_foreground = "#a99c86"
+muted = "#a99c86"
+
+# Accent and ANSI colours
+accent = "#d9a35a"
+red = "#e07a5f"
+yellow = "#e8c068"
+orange = "#e0955a"
+green = "#aab86c"
+cyan = "#8fb8a8"
+blue = "#93abcb"
+magenta = "#c99ab0"
+brown = "#b08a5e"
+
+bright_red = "#e9a08a"
+bright_yellow = "#efd191"
+bright_green = "#c3cc94"
+bright_cyan = "#b1ccbe"
+bright_blue = "#b3c3d6"
+bright_magenta = "#d9b7c3"
+
+# Window borders
+hyprland_active_border = "rgba(ecd08cff) rgba(8a6a3aff) 90deg"
+hyprland_inactive_border = "rgba(4e4032ff)"

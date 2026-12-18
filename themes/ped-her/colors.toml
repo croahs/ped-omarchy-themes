@@ -1,0 +1,43 @@
+# Ped Her: Her: warm cream paper in a soft frame, brown-ink type and one vermilion field for what is in focus.
+# From the Interfaces design language of the same name (skills/design-languages). Contrast on background:
+# foreground >= 7:1, every ANSI colour and muted >= 4.5:1. Shapes live in hyprland.lua, surfaces in shell.toml.
+
+mode = "light"
+
+# Surfaces
+background = "#f6eee0"
+dark_background = "#f9f3e8"
+darker_background = "#fcf8f1"
+lighter_background = "#e6d9c6"
+selection = "#ecc2b2"
+selection_background = "#ecc2b2"
+selection_foreground = "#46382f"
+
+# Text
+foreground = "#46382f"
+light_foreground = "#574739"
+bright_foreground = "#2e241d"
+dark_foreground = "#76655a"
+muted = "#76655a"
+
+# Accent and ANSI colours
+accent = "#b54236"
+red = "#a93a2f"
+yellow = "#806013"
+orange = "#a8532a"
+green = "#5b6e53"
+cyan = "#3f6f6c"
+blue = "#4f6584"
+magenta = "#8e4f6a"
+brown = "#7a5a44"
+
+bright_red = "#8a342b"
+bright_yellow = "#6c5116"
+bright_green = "#505c46"
+bright_cyan = "#3b5c58"
+bright_blue = "#47556a"
+bright_magenta = "#764457"
+
+# Window borders
+hyprland_active_border = "rgba(bd4639ff)"
+hyprland_inactive_border = "rgba(d8c6b5ff)"

@@ -1,0 +1,43 @@
+# Ped Nordlys: a draft Omarchy theme from the author's own photos, started in Aether.
+# Aurora over dark fjells and town lights: green-black night, aurora green and red, sodium yellow.
+# Contrast on background: foreground >= 7:1, every ANSI colour and muted >= 4.5:1.
+
+mode = "dark"
+
+# Surfaces
+background = "#0a0f0d"
+dark_background = "#070a09"
+darker_background = "#040706"
+lighter_background = "#1b201e"
+selection = "#163b25"
+selection_background = "#163b25"
+selection_foreground = "#dce9e1"
+
+# Text
+foreground = "#dce9e1"
+light_foreground = "#c3cfc8"
+bright_foreground = "#eef4f0"
+dark_foreground = "#7e8782"
+muted = "#757f7a"
+
+# Accent and ANSI colours
+accent = "#3fd67c"
+red = "#e87c7a"
+yellow = "#e9c46a"
+orange = "#e89a5c"
+green = "#3fd67c"
+cyan = "#5fd2bb"
+blue = "#7ea9e4"
+magenta = "#c98ad8"
+brown = "#5e4434"
+
+bright_red = "#ee9d9b"
+bright_yellow = "#eed38f"
+bright_green = "#6fe09d"
+bright_cyan = "#87ddcc"
+bright_blue = "#9ebeeb"
+bright_magenta = "#d6a7e2"
+
+# Window borders: a gradient when active, a quiet tint of the surface when not.
+hyprland_active_border = "rgba(3fd67cee) rgba(5fd2bbee) rgba(e87c7aee) 45deg"
+hyprland_inactive_border = "rgba(303633aa)"

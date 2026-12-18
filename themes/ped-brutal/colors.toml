@@ -1,0 +1,43 @@
+# Ped Brutal: Neo-brutalism: cream paper, thick black outlines, hard offset shadows, butter yellow and lilac, nothing soft.
+# From the Interfaces design language of the same name (skills/design-languages). Contrast on background:
+# foreground >= 7:1, every ANSI colour and muted >= 4.5:1. Shapes live in hyprland.lua, surfaces in shell.toml.
+
+mode = "light"
+
+# Surfaces
+background = "#fffdf4"
+dark_background = "#fffef9"
+darker_background = "#ffffff"
+lighter_background = "#f5de78"
+selection = "#c7b5ee"
+selection_background = "#c7b5ee"
+selection_foreground = "#151515"
+
+# Text
+foreground = "#151515"
+light_foreground = "#2b2b2b"
+bright_foreground = "#000000"
+dark_foreground = "#555555"
+muted = "#565656"
+
+# Accent and ANSI colours
+accent = "#1b39c4"
+red = "#c4261b"
+yellow = "#8a6500"
+orange = "#b14a00"
+green = "#1f7a3a"
+cyan = "#0e6f80"
+blue = "#1b39c4"
+magenta = "#7b3fc4"
+brown = "#6b4a2a"
+
+bright_red = "#931c14"
+bright_yellow = "#684c00"
+bright_green = "#175c2c"
+bright_cyan = "#0a5360"
+bright_blue = "#142b93"
+bright_magenta = "#5c2f93"
+
+# Window borders
+hyprland_active_border = "rgba(151515ff)"
+hyprland_inactive_border = "rgba(151515ff)"

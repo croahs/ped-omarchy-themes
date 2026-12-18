@@ -1,0 +1,43 @@
+# Ped Atompunk: Atompunk: a 1957 appliance in teal enamel with a chrome bezel, cream lettering, amber lamps and bakelite-red keys.
+# From the Interfaces design language of the same name (skills/design-languages). Contrast on background:
+# foreground >= 7:1, every ANSI colour and muted >= 4.5:1. Shapes live in hyprland.lua, surfaces in shell.toml.
+
+mode = "dark"
+
+# Surfaces
+background = "#0f302e"
+dark_background = "#0c2927"
+darker_background = "#081e1d"
+lighter_background = "#1b4542"
+selection = "#2d6765"
+selection_background = "#2d6765"
+selection_foreground = "#fffaea"
+
+# Text
+foreground = "#f8eed4"
+light_foreground = "#ece0c2"
+bright_foreground = "#fffaea"
+dark_foreground = "#bac6b9"
+muted = "#bac6b9"
+
+# Accent and ANSI colours
+accent = "#f3be65"
+red = "#f59c83"
+yellow = "#f3be65"
+orange = "#f5ae74"
+green = "#b8d08a"
+cyan = "#8fd6cf"
+blue = "#abcfec"
+magenta = "#ebb3cc"
+brown = "#d4ac7e"
+
+bright_red = "#f3aa90"
+bright_yellow = "#f5ce89"
+bright_green = "#ccdaa3"
+bright_cyan = "#afdfd4"
+bright_blue = "#b8d2e2"
+bright_magenta = "#eabbc9"
+
+# Window borders
+hyprland_active_border = "rgba(f5f5efff) rgba(8f9c97ff) rgba(f5f5efff) 45deg"
+hyprland_inactive_border = "rgba(52645bff)"

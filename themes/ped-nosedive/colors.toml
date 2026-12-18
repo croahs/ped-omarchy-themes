@@ -1,0 +1,43 @@
+# Ped Nosedive: Nosedive: a matte peach-to-lilac world, plum ink, fine rose rules, very round corners and a lot of air.
+# From the Interfaces design language of the same name (skills/design-languages). Contrast on background:
+# foreground >= 7:1, every ANSI colour and muted >= 4.5:1. Shapes live in hyprland.lua, surfaces in shell.toml.
+
+mode = "light"
+
+# Surfaces
+background = "#fff8f4"
+dark_background = "#fffbf8"
+darker_background = "#fffdfb"
+lighter_background = "#f3e2dc"
+selection = "#f0d0d8"
+selection_background = "#f0d0d8"
+selection_foreground = "#57424e"
+
+# Text
+foreground = "#57424e"
+light_foreground = "#6a5460"
+bright_foreground = "#3f2e38"
+dark_foreground = "#806b76"
+muted = "#806b76"
+
+# Accent and ANSI colours
+accent = "#975d78"
+red = "#b04a5a"
+yellow = "#87651a"
+orange = "#a85a3a"
+green = "#4f7a5c"
+cyan = "#3f7a80"
+blue = "#5a6a9e"
+magenta = "#975d78"
+brown = "#8a6a5a"
+
+bright_red = "#944352"
+bright_yellow = "#755722"
+bright_green = "#4b6753"
+bright_cyan = "#3f676e"
+bright_blue = "#535b84"
+bright_magenta = "#815168"
+
+# Window borders
+hyprland_active_border = "rgba(e2a3b6ff) rgba(c4ade0ff) 45deg"
+hyprland_inactive_border = "rgba(e9d3d6ff)"
